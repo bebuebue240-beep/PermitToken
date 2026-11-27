@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Token Permit DApp (EIP-2612)</title>
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --warning: #f59e0b;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .container {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 2rem 1rem;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 2rem;
+    }
+
+    header h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      margin-bottom: 0.25rem;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      margin-bottom: 1.25rem;
+    }
+
+    .card h2 {
+      font-size: 1.1rem;
+      margin-bottom: 1rem;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .card h2 span {
+      background: var(--primary);
+      color: white;
+      font-size: 0.75rem;
+      padding: 0.15rem 0.5rem;
+      border-radius: 999px;
+    }
+
+    label {
+      display: block;
+      font-size: 0.85rem;
+      color: var(--muted);
+      margin-bottom: 0.35rem;
+    }
+
+    input, select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 0.85rem;
+      color: var(--text);
+      font-size: 0.95rem;
+      margin-bottom: 1rem;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+
+    input:focus, select:focus {
+      border-color: var(--primary);
+    }
+
+    input::placeholder {
+      color: #64748b;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1rem;
+    }
+
+    @media (max-width: 560px) {
+      .row { grid-template-columns: 1fr; }
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      padding: 0.7rem 1.25rem;
+      border-radius: 8px;
+      border: none;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, opacity 0.15s;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+    }
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-success {
+      background: var(--success);
+      color: white;
+    }
+    .btn-success:hover:not(:disabled) {
+      background: #16a34a;
+    }
+
+    .btn-outline {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .btn-outline:hover:not(:disabled) {
+      background: rgba(255,255,255,0.05);
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-top: 0.5rem;
+    }
+
+    .status {
+      font-size: 0.85rem;
+      padding: 0.75rem 1rem;
+      border-radius: 8px;
+      margin-top: 1rem;
+      word-break: break-all;
+    }
+
+    .status.info {
+      background: rgba(59, 130, 246, 0.15);
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      color: #93c5fd;
+    }
+
+    .status.success {
+      background: rgba(34, 197, 94, 0.15);
+      border: 1px solid rgba(34, 197, 94, 0.3);
+      color: #86efac;
+    }
+
+    .status.error {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: #fca5a5;
+    }
+
+    .status.warning {
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      color: #fcd34d;
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.75rem;
+      font-size: 0.9rem;
+    }
+
+    .info-item {
+      background: var(--bg);
+      border-radius: 8px;
+      padding: 0.75rem;
+    }
+
+    .info-item .label {
+      color: var(--muted);
+      font-size: 0.75rem;
+      margin-bottom: 0.2rem;
+    }
+
+    .info-item .value {
+      font-family: ui-monospace, monospace;
+      word-break: break-all;
+    }
+
+    .wallet-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      flex-wrap: wrap;
+      margin-bottom: 1.5rem;
+      padding: 0.85rem 1.25rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+    }
+
+    .wallet-address {
+      font-family: ui-monospace, monospace;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+
+    .wallet-address.connected {
+      color: var(--success);
+    }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.8rem;
+      margin-top: 2rem;
+      padding-top: 1rem;
+      border-top: 1px solid var(--border);
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: -0.5rem;
+      margin-bottom: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🔐 Token Permit DApp</h1>
+      <p>EIP-2612 Gasless Approval untuk Token_34UI5</p>
+    </header>
+
+    <!-- Wallet -->
+    <div class="wallet-bar">
+      <div>
+        <div style="font-size:0.8rem;color:var(--muted);margin-bottom:0.2rem;">Wallet</div>
+        <div id="walletAddress" class="wallet-address">Belum terhubung</div>
+      </div>
+      <button id="btnConnect" class="btn btn-primary">Connect MetaMask</button>
+    </div>
+
+    <!-- Token Config -->
+    <div class="card">
+      <h2>1. Token Contract <span>Required</span></h2>
+      <label for="tokenAddress">Contract Address</label>
+      <input id="tokenAddress" type="text" placeholder="0x..." />
+      <div class="btn-group">
+        <button id="btnLoadToken" class="btn btn-outline" disabled>Load Token Info</button>
+      </div>
+      <div id="tokenInfo" style="display:none;margin-top:1rem;">
+        <div class="info-grid">
+          <div class="info-item">
+            <div class="label">Name</div>
+            <div class="value" id="tokenName">-</div>
+          </div>
+          <div class="info-item">
+            <div class="label">Symbol</div>
+            <div class="value" id="tokenSymbol">-</div>
+          </div>
+          <div class="info-item">
+            <div class="label">Decimals</div>
+            <div class="value" id="tokenDecimals">-</div>
+          </div>
+          <div class="info-item">
+            <div class="label">Your Nonce</div>
+            <div class="value" id="tokenNonce">-</div>
+          </div>
+        </div>
+      </div>
+      <div id="tokenStatus"></div>
+    </div>
+
+    <!-- Permit Form -->
+    <div class="card">
+      <h2>2. Buat Permit Signature</h2>
+      <label for="spender">Spender Address (siapa yang diizinkan)</label>
+      <input id="spender" type="text" placeholder="0x... (contoh: router / contract DApp)" />
+
+      <div class="row">
+        <div>
+          <label for="amount">Amount (dalam token, bukan wei)</label>
+          <input id="amount" type="text" placeholder="1000" value="1000" />
+        </div>
+        <div>
+          <label for="deadlineHours">Deadline (jam dari sekarang)</label>
+          <input id="deadlineHours" type="number" min="1" value="24" />
+        </div>
+      </div>
+      <p class="hint">Deadline default 24 jam. Setelah lewat, signature tidak bisa dipakai.</p>
+
+      <div class="btn-group">
+        <button id="btnSign" class="btn btn-primary" disabled>✍️ Sign Permit</button>
+        <button id="btnSubmit" class="btn btn-success" disabled>📤 Submit Permit ke Chain</button>
+      </div>
+      <div id="permitStatus"></div>
+    </div>
+
+    <!-- Signature Result -->
+    <div class="card" id="sigCard" style="display:none;">
+      <h2>3. Signature Result</h2>
+      <div class="info-grid">
+        <div class="info-item">
+          <div class="label">v</div>
+          <div class="value" id="sigV">-</div>
+        </div>
+        <div class="info-item">
+          <div class="label">deadline</div>
+          <div class="value" id="sigDeadline">-</div>
+        </div>
+        <div class="info-item" style="grid-column: 1 / -1;">
+          <div class="label">r</div>
+          <div class="value" id="sigR">-</div>
+        </div>
+        <div class="info-item" style="grid-column: 1 / -1;">
+          <div class="label">s</div>
+          <div class="value" id="sigS">-</div>
+        </div>
+      </div>
+      <div style="margin-top:1rem;">
+        <label>Raw Signature (untuk copy)</label>
+        <input id="rawSig" type="text" readonly style="font-family:monospace;font-size:0.8rem;" />
+      </div>
+    </div>
+
+    <!-- Allowance Check -->
+    <div class="card">
+      <h2>4. Cek Allowance</h2>
+      <label for="checkSpender">Spender yang ingin dicek</label>
+      <input id="checkSpender" type="text" placeholder="0x..." />
+      <div class="btn-group">
+        <button id="btnCheckAllowance" class="btn btn-outline" disabled>Cek Allowance</button>
+      </div>
+      <div id="allowanceStatus"></div>
+    </div>
+
+    <footer>
+      DApp ini hanya untuk token yang support ERC-20 Permit (EIP-2612).<br>
+      Pastikan kamu sudah deploy Token_34UI5 dan masukkan alamat contract-nya.
+    </footer>
+  </div>
+
+  <script>
+    // Minimal ABI yang dibutuhkan
+    const PERMIT_ABI = [
+      "function name() view returns (string)",
+      "function symbol() view returns (string)",
+      "function decimals() view returns (uint8)",
+      "function nonces(address owner) view returns (uint256)",
+      "function DOMAIN_SEPARATOR() view returns (bytes32)",
+      "function permit(address owner, address spender, uint256 value, uint256 deadline, uint8 v, bytes32 r, bytes32 s)",
+      "function allowance(address owner, address spender) view returns (uint256)",
+      "function balanceOf(address account) view returns (uint256)"
+    ];
+
+    // EIP-712 types untuk Permit
+    const PERMIT_TYPES = {
+      Permit: [
+        { name: "owner", type: "address" },
+        { name: "spender", type: "address" },
+        { name: "value", type: "uint256" },
+        { name: "nonce", type: "uint256" },
+        { name: "deadline", type: "uint256" }
+      ]
+    };
+
+    let provider = null;
+    let signer = null;
+    let userAddress = null;
+    let tokenContract = null;
+    let tokenName = "";
+    let tokenDecimals = 18;
+    let lastSig = null; // { v, r, s, deadline, value, spender }
+
+    // ── Helpers ──────────────────────────────────────────────
+    function setStatus(elId, msg, type = "info") {
+      const el = document.getElementById(elId);
+      el.innerHTML = msg ? `<div class="status ${type}">${msg}</div>` : "";
+    }
+
+    function shortAddr(addr) {
+      if (!addr) return "";
+      return addr.slice(0, 6) + "…" + addr.slice(-4);
+    }
+
+    function isValidAddress(addr) {
+      try {
+        return ethers.isAddress(addr);
+      } catch {
+        return false;
+      }
+    }
+
+    // ── Connect Wallet ───────────────────────────────────────
+    document.getElementById("btnConnect").onclick = async () => {
+      try {
+        if (!window.ethereum) {
+          setStatus("permitStatus", "MetaMask tidak ditemukan. Install dulu ya.", "error");
+          return;
+        }
+
+        provider = new ethers.BrowserProvider(window.ethereum);
+        await provider.send("eth_requestAccounts", []);
+        signer = await provider.getSigner();
+        userAddress = await signer.getAddress();
+
+        document.getElementById("walletAddress").textContent = userAddress;
+        document.getElementById("walletAddress").classList.add("connected");
+        document.getElementById("btnConnect").textContent = "Connected";
+        document.getElementById("btnConnect").disabled = true;
+
+        document.getElementById("btnLoadToken").disabled = false;
+        document.getElementById("btnSign").disabled = false;
+        document.getElementById("btnCheckAllowance").disabled = false;
+
+        // Auto-fill spender dengan address sendiri (bisa diganti)
+        if (!document.getElementById("spender").value) {
+          document.getElementById("spender").value = userAddress;
+        }
+        if (!document.getElementById("checkSpender").value) {
+          document.getElementById("checkSpender").value = userAddress;
+        }
+
+        setStatus("permitStatus", "Wallet terhubung: " + shortAddr(userAddress), "success");
+      } catch (err) {
+        console.error(err);
+        setStatus("permitStatus", "Gagal connect: " + (err.reason || err.message), "error");
+      }
+    };
+
+    // ── Load Token ───────────────────────────────────────────
+    document.getElementById("btnLoadToken").onclick = async () => {
+      const addr = document.getElementById("tokenAddress").value.trim();
+      if (!isValidAddress(addr)) {
+        setStatus("tokenStatus", "Alamat contract tidak valid.", "error");
+        return;
+      }
+
+      try {
+        tokenContract = new ethers.Contract(addr, PERMIT_ABI, signer);
+        tokenName = await tokenContract.name();
+        const symbol = await tokenContract.symbol();
+        tokenDecimals = Number(await tokenContract.decimals());
+        const nonce = await tokenContract.nonces(userAddress);
+
+        document.getElementById("tokenName").textContent = tokenName;
+        document.getElementById("tokenSymbol").textContent = symbol;
+        document.getElementById("tokenDecimals").textContent = tokenDecimals;
+        document.getElementById("tokenNonce").textContent = nonce.toString();
+        document.getElementById("tokenInfo").style.display = "block";
+
+        setStatus("tokenStatus", `Token loaded: ${tokenName} (${symbol})`, "success");
+      } catch (err) {
+        console.error(err);
+        setStatus("tokenStatus", "Gagal load token. Pastikan alamat benar & support permit.<br>" + (err.reason || err.message), "error");
+        tokenContract = null;
+      }
+    };
+
+    // ── Sign Permit ──────────────────────────────────────────
+    document.getElementById("btnSign").onclick = async () => {
+      if (!tokenContract) {
+        setStatus("permitStatus", "Load token dulu.", "warning");
+        return;
+      }
+
+      const spender = document.getElementById("spender").value.trim();
+      const amountStr = document.getElementById("amount").value.trim();
+      const hours = Number(document.getElementById("deadlineHours").value) || 24;
+
+      if (!isValidAddress(spender)) {
+        setStatus("permitStatus", "Spender address tidak valid.", "error");
+        return;
+      }
+      if (!amountStr || isNaN(amountStr) || Number(amountStr) <= 0) {
+        setStatus("permitStatus", "Amount harus angka positif.", "error");
+        return;
+      }
+
+      try {
+        setStatus("permitStatus", "Menyiapkan signature…", "info");
+
+        const value = ethers.parseUnits(amountStr, tokenDecimals);
+        const nonce = await tokenContract.nonces(userAddress);
+        const deadline = Math.floor(Date.now() / 1000) + hours * 3600;
+
+        const network = await provider.getNetwork();
+        const chainId = Number(network.chainId);
+
+        // Domain sesuai OpenZeppelin ERC20Permit (version = "1")
+        const domain = {
+          name: tokenName,
+          version: "1",
+          chainId: chainId,
+          verifyingContract: await tokenContract.getAddress()
+        };
+
+        const message = {
+          owner: userAddress,
+          spender: spender,
+          value: value,
+          nonce: nonce,
+          deadline: deadline
+        };
+
+        // Sign typed data (EIP-712)
+        const signature = await signer.signTypedData(domain, PERMIT_TYPES, message);
+        const sig = ethers.Signature.from(signature);
+
+        lastSig = {
+          v: sig.v,
+          r: sig.r,
+          s: sig.s,
+          deadline,
+          value,
+          spender,
+          owner: userAddress
+        };
+
+        // Tampilkan hasil
+        document.getElementById("sigV").textContent = sig.v;
+        document.getElementById("sigR").textContent = sig.r;
+        document.getElementById("sigS").textContent = sig.s;
+        document.getElementById("sigDeadline").textContent = deadline + " (" + new Date(deadline * 1000).toLocaleString() + ")";
+        document.getElementById("rawSig").value = signature;
+        document.getElementById("sigCard").style.display = "block";
+
+        document.getElementById("btnSubmit").disabled = false;
+
+        // Update nonce display
+        document.getElementById("tokenNonce").textContent = nonce.toString();
+
+        setStatus("permitStatus", "✅ Signature berhasil dibuat! Sekarang bisa Submit ke chain.", "success");
+      } catch (err) {
+        console.error(err);
+        setStatus("permitStatus", "Gagal sign: " + (err.reason || err.message), "error");
+      }
+    };
+
+    // ── Submit Permit ────────────────────────────────────────
+    document.getElementById("btnSubmit").onclick = async () => {
+      if (!lastSig || !tokenContract) {
+        setStatus("permitStatus", "Sign dulu sebelum submit.", "warning");
+        return;
+      }
+
+      try {
+        setStatus("permitStatus", "Mengirim transaksi permit…", "info");
+
+        const tx = await tokenContract.permit(
+          lastSig.owner,
+          lastSig.spender,
+          lastSig.value,
+          lastSig.deadline,
+          lastSig.v,
+          lastSig.r,
+          lastSig.s
+        );
+
+        setStatus("permitStatus", `Tx dikirim: ${tx.hash}<br>Menunggu konfirmasi…`, "info");
+
+        const receipt = await tx.wait();
+
+        // Refresh nonce
+        const newNonce = await tokenContract.nonces(userAddress);
+        document.getElementById("tokenNonce").textContent = newNonce.toString();
+
+        setStatus(
+          "permitStatus",
+          `✅ Permit berhasil!<br>Tx: ${receipt.hash}<br>Allowance sudah di-set.`,
+          "success"
+        );
+
+        // Disable submit biar tidak double
+        document.getElementById("btnSubmit").disabled = true;
+        lastSig = null;
+      } catch (err) {
+        console.error(err);
+        setStatus("permitStatus", "Gagal submit permit: " + (err.reason || err.message), "error");
+      }
+    };
+
+    // ── Check Allowance ──────────────────────────────────────
+    document.getElementById("btnCheckAllowance").onclick = async () => {
+      if (!tokenContract) {
+        setStatus("allowanceStatus", "Load token dulu.", "warning");
+        return;
+      }
+
+      const spender = document.getElementById("checkSpender").value.trim();
+      if (!isValidAddress(spender)) {
+        setStatus("allowanceStatus", "Spender address tidak valid.", "error");
+        return;
+      }
+
+      try {
+        const allowance = await tokenContract.allowance(userAddress, spender);
+        const formatted = ethers.formatUnits(allowance, tokenDecimals);
+        setStatus(
+          "allowanceStatus",
+          `Allowance ke ${shortAddr(spender)}: <strong>${formatted}</strong> token`,
+          "success"
+        );
+      } catch (err) {
+        console.error(err);
+        setStatus("allowanceStatus", "Gagal cek allowance: " + (err.reason || err.message), "error");
+      }
+    };
+
+    // Handle account / chain change
+    if (window.ethereum) {
+      window.ethereum.on("accountsChanged", () => location.reload());
+      window.ethereum.on("chainChanged", () => location.reload());
+    }
+  </script>
+</body>
+</html>
