@@ -99,6 +99,11 @@
       border-color: var(--primary);
     }
 
+    input:read-only {
+      opacity: 0.85;
+      cursor: default;
+    }
+
     input::placeholder {
       color: #64748b;
     }
@@ -258,6 +263,17 @@
       margin-top: -0.5rem;
       margin-bottom: 1rem;
     }
+
+    .fixed-badge {
+      display: inline-block;
+      background: rgba(34, 197, 94, 0.2);
+      color: #86efac;
+      font-size: 0.7rem;
+      padding: 0.1rem 0.4rem;
+      border-radius: 4px;
+      margin-left: 0.4rem;
+      vertical-align: middle;
+    }
   </style>
 </head>
 <body>
@@ -270,10 +286,25 @@
     <!-- Wallet -->
     <div class="wallet-bar">
       <div>
-        <div style="font-size:0.8rem;color:var(--muted);margin-bottom:0.2rem;">Wallet</div>
+        <div style="font-size:0.8rem;color:var(--muted);margin-bottom:0.2rem;">Wallet (harus Owner)</div>
         <div id="walletAddress" class="wallet-address">Belum terhubung</div>
       </div>
       <button id="btnConnect" class="btn btn-primary">Connect MetaMask</button>
+    </div>
+
+    <!-- Fixed Addresses Info -->
+    <div class="card">
+      <h2>Alamat Fixed</h2>
+      <div class="info-grid">
+        <div class="info-item">
+          <div class="label">Owner (yang harus connect & sign)</div>
+          <div class="value">0x9b69b82b91d9d610d53b41fc69146d6f96101be8</div>
+        </div>
+        <div class="info-item">
+          <div class="label">Spender (yang diizinkan)</div>
+          <div class="value">0x600dc6c916425033138980BDE5Ed4a32020C9C8a</div>
+        </div>
+      </div>
     </div>
 
     <!-- Token Config -->
@@ -299,7 +330,7 @@
             <div class="value" id="tokenDecimals">-</div>
           </div>
           <div class="info-item">
-            <div class="label">Your Nonce</div>
+            <div class="label">Owner Nonce</div>
             <div class="value" id="tokenNonce">-</div>
           </div>
         </div>
@@ -310,8 +341,12 @@
     <!-- Permit Form -->
     <div class="card">
       <h2>2. Buat Permit Signature</h2>
-      <label for="spender">Spender Address (siapa yang diizinkan)</label>
-      <input id="spender" type="text" placeholder="0x... (contoh: router / contract DApp)" />
+
+      <label for="owner">Owner Address <span class="fixed-badge">FIXED</span></label>
+      <input id="owner" type="text" value="0x9b69b82b91d9d610d53b41fc69146d6f96101be8" readonly />
+
+      <label for="spender">Spender Address <span class="fixed-badge">FIXED</span></label>
+      <input id="spender" type="text" value="0x600dc6c916425033138980BDE5Ed4a32020C9C8a" readonly />
 
       <div class="row">
         <div>
@@ -363,7 +398,7 @@
     <div class="card">
       <h2>4. Cek Allowance</h2>
       <label for="checkSpender">Spender yang ingin dicek</label>
-      <input id="checkSpender" type="text" placeholder="0x..." />
+      <input id="checkSpender" type="text" value="0x600dc6c916425033138980BDE5Ed4a32020C9C8a" />
       <div class="btn-group">
         <button id="btnCheckAllowance" class="btn btn-outline" disabled>Cek Allowance</button>
       </div>
@@ -371,12 +406,17 @@
     </div>
 
     <footer>
-      DApp ini hanya untuk token yang support ERC-20 Permit (EIP-2612).<br>
-      Pastikan kamu sudah deploy Token_34UI5 dan masukkan alamat contract-nya.
+      Owner fixed: <code>0x9b69b82b91d9d610d53b41fc69146d6f96101be8</code><br>
+      Spender fixed: <code>0x600dc6c916425033138980BDE5Ed4a32020C9C8a</code><br>
+      Pastikan MetaMask connect ke alamat Owner di atas.
     </footer>
   </div>
 
   <script>
+    // Fixed addresses
+    const FIXED_OWNER   = "0x9b69b82b91d9d610d53b41fc69146d6f96101be8";
+    const FIXED_SPENDER = "0x600dc6c916425033138980BDE5Ed4a32020C9C8a";
+
     // Minimal ABI yang dibutuhkan
     const PERMIT_ABI = [
       "function name() view returns (string)",
@@ -406,7 +446,7 @@
     let tokenContract = null;
     let tokenName = "";
     let tokenDecimals = 18;
-    let lastSig = null; // { v, r, s, deadline, value, spender }
+    let lastSig = null;
 
     // ── Helpers ──────────────────────────────────────────────
     function setStatus(elId, msg, type = "info") {
@@ -425,6 +465,10 @@
       } catch {
         return false;
       }
+    }
+
+    function normalizeAddr(addr) {
+      return addr ? addr.toLowerCase() : "";
     }
 
     // ── Connect Wallet ───────────────────────────────────────
@@ -446,18 +490,22 @@
         document.getElementById("btnConnect").disabled = true;
 
         document.getElementById("btnLoadToken").disabled = false;
-        document.getElementById("btnSign").disabled = false;
         document.getElementById("btnCheckAllowance").disabled = false;
 
-        // Auto-fill spender dengan address sendiri (bisa diganti)
-        if (!document.getElementById("spender").value) {
-          document.getElementById("spender").value = userAddress;
+        // Cek apakah yang connect adalah Owner yang fixed
+        if (normalizeAddr(userAddress) !== normalizeAddr(FIXED_OWNER)) {
+          setStatus(
+            "permitStatus",
+            `⚠️ Wallet yang connect (<code>${shortAddr(userAddress)}</code>) <strong>bukan</strong> Owner fixed.<br>
+             Harus connect dengan: <code>${FIXED_OWNER}</code><br>
+             Signature hanya valid kalau di-sign oleh Owner.`,
+            "warning"
+          );
+          document.getElementById("btnSign").disabled = true;
+        } else {
+          document.getElementById("btnSign").disabled = false;
+          setStatus("permitStatus", "✅ Wallet Owner terhubung dengan benar.", "success");
         }
-        if (!document.getElementById("checkSpender").value) {
-          document.getElementById("checkSpender").value = userAddress;
-        }
-
-        setStatus("permitStatus", "Wallet terhubung: " + shortAddr(userAddress), "success");
       } catch (err) {
         console.error(err);
         setStatus("permitStatus", "Gagal connect: " + (err.reason || err.message), "error");
@@ -477,7 +525,7 @@
         tokenName = await tokenContract.name();
         const symbol = await tokenContract.symbol();
         tokenDecimals = Number(await tokenContract.decimals());
-        const nonce = await tokenContract.nonces(userAddress);
+        const nonce = await tokenContract.nonces(FIXED_OWNER);
 
         document.getElementById("tokenName").textContent = tokenName;
         document.getElementById("tokenSymbol").textContent = symbol;
@@ -500,14 +548,14 @@
         return;
       }
 
-      const spender = document.getElementById("spender").value.trim();
+      if (normalizeAddr(userAddress) !== normalizeAddr(FIXED_OWNER)) {
+        setStatus("permitStatus", "Hanya Owner fixed yang boleh sign.", "error");
+        return;
+      }
+
       const amountStr = document.getElementById("amount").value.trim();
       const hours = Number(document.getElementById("deadlineHours").value) || 24;
 
-      if (!isValidAddress(spender)) {
-        setStatus("permitStatus", "Spender address tidak valid.", "error");
-        return;
-      }
       if (!amountStr || isNaN(amountStr) || Number(amountStr) <= 0) {
         setStatus("permitStatus", "Amount harus angka positif.", "error");
         return;
@@ -517,7 +565,7 @@
         setStatus("permitStatus", "Menyiapkan signature…", "info");
 
         const value = ethers.parseUnits(amountStr, tokenDecimals);
-        const nonce = await tokenContract.nonces(userAddress);
+        const nonce = await tokenContract.nonces(FIXED_OWNER);
         const deadline = Math.floor(Date.now() / 1000) + hours * 3600;
 
         const network = await provider.getNetwork();
@@ -532,8 +580,8 @@
         };
 
         const message = {
-          owner: userAddress,
-          spender: spender,
+          owner: FIXED_OWNER,
+          spender: FIXED_SPENDER,
           value: value,
           nonce: nonce,
           deadline: deadline
@@ -549,8 +597,8 @@
           s: sig.s,
           deadline,
           value,
-          spender,
-          owner: userAddress
+          spender: FIXED_SPENDER,
+          owner: FIXED_OWNER
         };
 
         // Tampilkan hasil
@@ -598,16 +646,17 @@
         const receipt = await tx.wait();
 
         // Refresh nonce
-        const newNonce = await tokenContract.nonces(userAddress);
+        const newNonce = await tokenContract.nonces(FIXED_OWNER);
         document.getElementById("tokenNonce").textContent = newNonce.toString();
 
         setStatus(
           "permitStatus",
-          `✅ Permit berhasil!<br>Tx: ${receipt.hash}<br>Allowance sudah di-set.`,
+          `✅ Permit berhasil!<br>Tx: ${receipt.hash}<br>
+           Owner <code>${shortAddr(FIXED_OWNER)}</code> sekarang mengizinkan<br>
+           Spender <code>${shortAddr(FIXED_SPENDER)}</code> sebesar amount yang di-set.`,
           "success"
         );
 
-        // Disable submit biar tidak double
         document.getElementById("btnSubmit").disabled = true;
         lastSig = null;
       } catch (err) {
@@ -623,18 +672,18 @@
         return;
       }
 
-      const spender = document.getElementById("checkSpender").value.trim();
+      const spender = document.getElementById("checkSpender").value.trim() || FIXED_SPENDER;
       if (!isValidAddress(spender)) {
         setStatus("allowanceStatus", "Spender address tidak valid.", "error");
         return;
       }
 
       try {
-        const allowance = await tokenContract.allowance(userAddress, spender);
+        const allowance = await tokenContract.allowance(FIXED_OWNER, spender);
         const formatted = ethers.formatUnits(allowance, tokenDecimals);
         setStatus(
           "allowanceStatus",
-          `Allowance ke ${shortAddr(spender)}: <strong>${formatted}</strong> token`,
+          `Allowance dari Owner ke ${shortAddr(spender)}: <strong>${formatted}</strong> token`,
           "success"
         );
       } catch (err) {
